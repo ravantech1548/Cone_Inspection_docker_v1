@@ -1,0 +1,28 @@
+services:
+  inference-service:
+    build: .
+    container_name: yolo-fastapi
+    restart: unless-stopped
+    ports:
+      - "5001:5001"
+    volumes:
+      # Mount the model folder so the container can read best.pt
+      - ./models:/app/models
+      # Mount the images folder so the container can read input images
+      - ./images:/app/images
+      # Mount the certs folder (if you are using SSL)
+      - ./certs:/app/certs
+    environment:
+      - PORT=5001
+      - HOST=0.0.0.0
+      - MODEL_PATH=/app/models/best.pt
+      # Set to 'true' if you have placed .pem files in ./certs
+      - USE_HTTPS=false 
+      - TLS_CERT_PATH=/app/certs/inference-cert.pem
+      - TLS_KEY_PATH=/app/certs/inference-key.pem
+      - DEFAULT_CONFIDENCE_THRESHOLD=0.3
+    # Resource limits to prevent the container from crashing the host
+    deploy:
+      resources:
+        limits:
+          memory: 4G
