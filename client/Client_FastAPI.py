@@ -1,61 +1,43 @@
 import os
 import requests
-import json
 
-# Configuration
-API_URL = "http://localhost:5001/api/classify"
-IMAGES_DIR = "images"  # Local folder containing images
+# Your Oracle Cloud IP
+API_URL = "http://140.245.38.152:5001/api/classify"
+IMAGES_DIR = "images"  # Your local folder on Windows
 CONFIDENCE = 0.3
 
 def test_api():
-    # 1. Check if local folder exists
     if not os.path.exists(IMAGES_DIR):
         print(f"❌ Error: Directory '{IMAGES_DIR}' not found.")
-        print("   Please create it and add some test images.")
         return
 
-    # 2. Get all image files
-    valid_extensions = ('.jpg', '.jpeg', '.png', '.bmp')
-    image_files = [f for f in os.listdir(IMAGES_DIR) if f.lower().endswith(valid_extensions)]
+    # Get list of images
+    image_files = [f for f in os.listdir(IMAGES_DIR) if f.lower().endswith(('.jpg', '.png'))]
+    print(f"🚀 Found {len(image_files)} images. Uploading to remote server...\n")
 
-    if not image_files:
-        print(f"⚠️  No images found in '{IMAGES_DIR}'. Add some .jpg or .png files!")
-        return
-
-    print(f"🚀 Found {len(image_files)} images. Starting inference...\n")
-    print(f"{'IMAGE NAME':<25} | {'PREDICTION':<15} | {'CONFIDENCE':<10} | {'TIME (ms)':<10}")
-    print("-" * 70)
-
-    # 3. Loop through images and send requests
     for img_name in image_files:
-        # NOTE: We send "images/filename.jpg" because that is how 
-        # the container sees the file (mapped via docker-compose volume)
-        container_path = f"images/{img_name}"
+        local_path = os.path.join(IMAGES_DIR, img_name)
         
-        payload = {
-            "image_path": container_path,
-            "confidence_threshold": CONFIDENCE
-        }
+        # CRITICAL CHANGE: Open file in Binary Read mode ('rb')
+        with open(local_path, "rb") as f:
+            # Prepare the payload
+            # 'file': matches the argument name in FastAPI
+            files_payload = {"file": (img_name, f, "image/jpeg")}
+            data_payload = {"confidence_threshold": str(CONFIDENCE)}
 
-        try:
-            response = requests.post(API_URL, json=payload)
-            
-            if response.status_code == 200:
-                data = response.json()
-                pred_class = data.get('predicted_class') or "No Detection"
-                conf = data.get('confidence', 0.0)
-                time_ms = data.get('inference_time_ms', 0)
+            try:
+                response = requests.post(API_URL, files=files_payload, data=data_payload)
                 
-                print(f"{img_name:<25} | {pred_class:<15} | {conf:.1%}     | {time_ms:<10}")
-            else:
-                print(f"{img_name:<25} | ❌ Error {response.status_code}: {response.text}")
-
-        except requests.exceptions.ConnectionError:
-            print("❌ Error: Could not connect to API. Is Docker running?")
-            break
-        except Exception as e:
-            print(f"❌ Error processing {img_name}: {e}")
+                if response.status_code == 200:
+                    res = response.json()
+                    pred = res.get('predicted_class', 'Unknown')
+                    conf = res.get('confidence', 0.0)
+                    print(f"✅ {img_name:<20} | {pred:<15} | {conf:.1%}")
+                else:
+                    print(f"❌ {img_name:<20} | Error {response.status_code}: {response.text}")
+            
+            except Exception as e:
+                print(f"❌ Connection Error: {e}")
 
 if __name__ == "__main__":
-    # Ensure requests library is installed: pip install requests
     test_api()
